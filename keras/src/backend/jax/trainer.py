@@ -11,6 +11,7 @@ from keras.src import tree
 from keras.src.backend import config
 from keras.src.backend import distribution_lib as jax_distribution_lib
 from keras.src.backend.common import StatelessScope
+from keras.src.backend.common.stateless_scope import in_stateless_scope
 from keras.src.backend.config import is_nnx_enabled
 from keras.src.distribution import distribution_lib
 from keras.src.trainers import trainer as base_trainer
@@ -1140,6 +1141,13 @@ class Trainer(base_trainer.BaseTrainer):
             state.append([v.value for v in self.optimizer.variables])
         if metrics_variables:
             state.append([v.value for v in self.metrics_variables])
+        if in_stateless_scope():
+            # Inside a `StatelessScope`, `state_sync()` assigns to the scope
+            # and not to the variables, so the variables must keep their
+            # values. The jitted steps donate the state buffers, so pass
+            # copies instead of the variables' own arrays.
+            state = [[jax.numpy.copy(x) for x in values] for values in state]
+            purge_model_variables = False
         if purge_model_variables:
             self._purge_model_variables(
                 trainable_variables=trainable_variables,

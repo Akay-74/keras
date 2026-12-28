@@ -12,6 +12,7 @@ from keras.src import layers
 from keras.src import models
 from keras.src import testing
 from keras.src.backend import config
+from keras.src.backend.common import StatelessScope
 from keras.src.backend import distribution_lib as backend_dlib
 from keras.src.backend.jax import trainer as jax_trainer
 from keras.src.distribution import distribution_lib
@@ -180,3 +181,28 @@ class JAXEpochIteratorTest(testing.TestCase):
         epoch_iterator_ref, raw_iter_ref = _run_epoch()
         self.assertIsNone(epoch_iterator_ref())
         self.assertIsNone(raw_iter_ref())
+
+
+@pytest.mark.skipif(config.backend() != "jax", reason="JAX only")
+class JAXStatelessScopeTest(testing.TestCase, parameterized.TestCase):
+    @parameterized.named_parameters(
+        ("predict", "predict"), ("evaluate", "evaluate"), ("fit", "fit")
+    )
+    def test_model_keeps_weights_in_stateless_scope(self, method):
+        model = models.Sequential([layers.Input((4,)), layers.Dense(1)])
+        model.compile(optimizer="sgd", loss="mse")
+        x = np.ones((8, 4))
+        y = np.ones((8, 1))
+        weights = model.get_weights()
+        with StatelessScope():
+            if method == "predict":
+                model.predict(x, verbose=0)
+            elif method == "evaluate":
+                model.evaluate(x, y, verbose=0)
+            else:
+                model.fit(x, y, epochs=1, verbose=0)
+        # Updates inside the scope go to the scope, so the model keeps its
+        # weights and can still be used afterwards.
+        for actual, expected in zip(model.get_weights(), weights):
+            self.assertAllClose(actual, expected)
+        model.fit(x, y, epochs=1, verbose=0)
