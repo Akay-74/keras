@@ -127,7 +127,7 @@ class RandomCrop(BaseImagePreprocessingLayer):
             h_start = int(float(input_height - crop_height) / 2)
             w_start = int(float(input_width - crop_width) / 2)
 
-        return h_start, w_start
+        return h_start, w_start, input_height, input_width
 
     def transform_images(self, images, transformation, training=True):
         if training:
@@ -141,7 +141,7 @@ class RandomCrop(BaseImagePreprocessingLayer):
         return images
 
     def _random_crop(self, images, transformation, interpolation="bilinear"):
-        crop_box_hstart, crop_box_wstart = transformation
+        crop_box_hstart, crop_box_wstart = transformation[:2]
         crop_height = self.height
         crop_width = self.width
 
@@ -216,36 +216,57 @@ class RandomCrop(BaseImagePreprocessingLayer):
         """
 
         if training:
-            h_start, w_start = transformation
+            h_start, w_start = transformation[:2]
+            # Older transformations hold only the offsets; treat the input
+            # as no smaller than the crop then.
+            input_height, input_width = (
+                transformation[2:4]
+                if len(transformation) > 2
+                else (h_start + self.height, w_start + self.width)
+            )
             if not self.backend.ops.is_tensor(bounding_boxes["boxes"]):
                 bounding_boxes = densify_bounding_boxes(
                     bounding_boxes, backend=self.backend
                 )
             boxes = bounding_boxes["boxes"]
             # Convert to a standard xyxy as operations are done xyxy by default.
+            # Relative formats are relative to the input image, not the crop.
             boxes = convert_format(
                 boxes=boxes,
                 source=self.bounding_box_format,
                 target="xyxy",
-                height=self.height,
-                width=self.width,
+                height=input_height,
+                width=input_width,
             )
             h_start = self.backend.ops.cast(h_start, boxes.dtype)
             w_start = self.backend.ops.cast(w_start, boxes.dtype)
-            # Shift by the crop offsets and clip to the crop size so boxes
-            # stay within the cropped image. `boxes[..., i]` handles both
+            # `_random_crop` slices at most `height` x `width` pixels from the
+            # offsets and resizes the slice to the target size when the image
+            # is smaller than that, so scale the boxes the same way.
+            slice_height = self.backend.ops.numpy.minimum(
+                self.backend.ops.cast(self.height, boxes.dtype),
+                self.backend.ops.cast(input_height, boxes.dtype) - h_start,
+            )
+            slice_width = self.backend.ops.numpy.minimum(
+                self.backend.ops.cast(self.width, boxes.dtype),
+                self.backend.ops.cast(input_width, boxes.dtype) - w_start,
+            )
+            scale_y = self.height / slice_height
+            scale_x = self.width / slice_width
+            # Shift by the crop offsets, scale, and clip to the crop size so
+            # boxes stay within the cropped image. `boxes[..., i]` handles both
             # batched (B, N, 4) and unbatched (N, 4) boxes.
             x1 = self.backend.ops.numpy.clip(
-                boxes[..., 0] - w_start, 0, self.width
+                (boxes[..., 0] - w_start) * scale_x, 0, self.width
             )
             y1 = self.backend.ops.numpy.clip(
-                boxes[..., 1] - h_start, 0, self.height
+                (boxes[..., 1] - h_start) * scale_y, 0, self.height
             )
             x2 = self.backend.ops.numpy.clip(
-                boxes[..., 2] - w_start, 0, self.width
+                (boxes[..., 2] - w_start) * scale_x, 0, self.width
             )
             y2 = self.backend.ops.numpy.clip(
-                boxes[..., 3] - h_start, 0, self.height
+                (boxes[..., 3] - h_start) * scale_y, 0, self.height
             )
             boxes = self.backend.ops.numpy.stack([x1, y1, x2, y2], axis=-1)
 

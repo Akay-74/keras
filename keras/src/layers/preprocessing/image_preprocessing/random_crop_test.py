@@ -248,3 +248,38 @@ class RandomCropTest(testing.TestCase):
         )
         self.assertAllClose(out_eval["images"], images)
         self.assertAllClose(out_eval["segmentation_masks"], masks)
+
+    def test_bounding_boxes_follow_resized_small_image(self):
+        # The image is smaller than the crop, so it is resized up from 2x2 to
+        # 4x4 and the boxes must be scaled by the same factor.
+        layer = layers.RandomCrop(
+            4, 4, data_format="channels_last", bounding_box_format="xyxy"
+        )
+        data = {
+            "images": np.random.random((2, 2, 3)).astype("float32"),
+            "bounding_boxes": {
+                "boxes": np.array([[0.0, 0.0, 1.0, 1.0]]),
+                "labels": np.array([0]),
+            },
+        }
+        output = layer(data, training=True)
+        self.assertEqual(tuple(output["images"].shape), (4, 4, 3))
+        self.assertAllClose(
+            output["bounding_boxes"]["boxes"], np.array([[0.0, 0.0, 2.0, 2.0]])
+        )
+
+    def test_relative_bounding_boxes_use_input_size(self):
+        # A 4x4 image cropped to 2x2 at row 1, column 1: the relative box
+        # covering the top-left quarter of the input becomes the top-left
+        # quarter of the crop.
+        layer = layers.RandomCrop(
+            2, 2, data_format="channels_last", bounding_box_format="rel_xyxy"
+        )
+        bounding_boxes = {
+            "boxes": np.array([[0.0, 0.0, 0.5, 0.5]]),
+            "labels": np.array([0]),
+        }
+        output = layer.transform_bounding_boxes(
+            bounding_boxes, (1, 1, 4, 4), training=True
+        )
+        self.assertAllClose(output["boxes"], np.array([[0.0, 0.0, 0.5, 0.5]]))
