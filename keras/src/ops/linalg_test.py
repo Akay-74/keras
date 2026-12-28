@@ -481,6 +481,30 @@ class LinalgOpsCorrectnessTest(testing.TestCase):
             tpu_rtol=1e-2,
         )
 
+    @parameterized.named_parameters(
+        {"testcase_name": "lower_batch_2", "upper": False, "batch": (2,)},
+        {"testcase_name": "upper_batch_2", "upper": True, "batch": (2,)},
+        {"testcase_name": "lower_batch_3", "upper": False, "batch": (3,)},
+        {"testcase_name": "upper_batch_3", "upper": True, "batch": (3,)},
+        {"testcase_name": "lower_batch_2_4", "upper": False, "batch": (2, 4)},
+        {"testcase_name": "upper_batch_2_4", "upper": True, "batch": (2, 4)},
+    )
+    def test_cholesky_inverse_batched(self, upper, batch):
+        x = np.random.rand(*batch, 3, 3).astype("float32")
+        a = np.matmul(x, np.swapaxes(x, -1, -2)) + 3.0 * np.eye(
+            3, dtype="float32"
+        )
+        factor = np.linalg.cholesky(a, upper=upper)
+        output = linalg.cholesky_inverse(factor, upper=upper)
+        self.assertEqual(tuple(output.shape), a.shape)
+        self.assertAllClose(
+            output,
+            np.linalg.inv(a),
+            atol=1e-4,
+            tpu_atol=1e-2,
+            tpu_rtol=1e-2,
+        )
+
     def test_det(self):
         x = np.random.rand(4, 3, 3)
         out = linalg.det(x)
