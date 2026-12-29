@@ -3,6 +3,7 @@ from tensorflow import data as tf_data
 
 from keras.src import backend
 from keras.src import layers
+from keras.src import ops
 from keras.src import testing
 from keras.src.backend import config
 
@@ -111,6 +112,54 @@ class RandAugmentTest(testing.TestCase):
             bounding_box_format="xyxy",
         )
         ds.map(layer)
+
+    def test_bounding_boxes_follow_drawn_operations(self):
+        data_format = config.image_data_format()
+        if data_format == "channels_last":
+            image_shape = (1, 100, 100, 3)
+        else:
+            image_shape = (1, 3, 100, 100)
+        images = np.random.random(image_shape).astype("float32") * 255
+        bounding_boxes = {
+            "boxes": np.array([[[40, 40, 60, 60]]], "float32"),
+            "labels": np.array([[1]], "int32"),
+        }
+        layer = layers.RandAugment(
+            num_ops=2,
+            factor=0.2,
+            bounding_box_format="xyxy",
+            data_format=data_format,
+            seed=0,
+        )
+        names = layer._AUGMENT_LAYERS
+        for picks in [
+            ("random_translation", "random_translation"),
+            ("random_rotation", "random_translation"),
+            ("random_translation", "random_rotation"),
+        ]:
+            transformation = layer.get_random_transformation(
+                {"images": images}, training=True
+            )
+            transformation["layer_idxes"] = ops.convert_to_tensor(
+                [names.index(name) for name in picks]
+            )
+            output = layer.transform_bounding_boxes(
+                {
+                    key: ops.convert_to_tensor(value)
+                    for key, value in bounding_boxes.items()
+                },
+                transformation,
+            )
+            expected = {
+                key: ops.convert_to_tensor(value)
+                for key, value in bounding_boxes.items()
+            }
+            for name in picks:
+                expected = getattr(layer, name).transform_bounding_boxes(
+                    expected, transformation["transforms"][name]
+                )
+            self.assertAllClose(output["boxes"], expected["boxes"])
+            self.assertAllEqual(output["labels"], expected["labels"])
 
     def test_graph_issue(self):
         input_data = np.random.random((10, 8, 8, 3))
