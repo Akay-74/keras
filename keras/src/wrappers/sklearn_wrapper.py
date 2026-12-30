@@ -104,6 +104,7 @@ class SKLBase(BaseEstimator):
             model=model,
             warm_start=self.warm_start,
             model_kwargs=self.model_kwargs,
+            fit_kwargs=self.fit_kwargs,
         )
 
     @property
@@ -167,8 +168,7 @@ class SKLBase(BaseEstimator):
         model = self._get_model(X, y)
         _check_model(model)
 
-        fit_kwargs = self.fit_kwargs or {}
-        fit_kwargs.update(kwargs)
+        fit_kwargs = {**(self.fit_kwargs or {}), **kwargs}
         self.history_ = model.fit(X, y, **fit_kwargs)
 
         self.model_ = model

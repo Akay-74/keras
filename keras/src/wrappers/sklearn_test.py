@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import sklearn
 from packaging.version import parse as parse_version
+from sklearn.base import clone
 from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from keras.src import backend
@@ -239,3 +240,36 @@ def test_sklearn_classifier_warm_start_reuses_model_instance():
 
     if estimator.model_ is not first_model:
         raise AssertionError("Expected warm_start to reuse the fitted model.")
+
+
+@pytest.mark.requires_trainable_backend
+def test_sklearn_clone_keeps_fit_kwargs():
+    X, y = np.ones((4, 4)), np.ones((4,))
+    estimator = SKLearnRegressor(
+        model=dynamic_model,
+        model_kwargs={"loss": "mse"},
+        fit_kwargs={"epochs": 2, "verbose": 0},
+    )
+
+    epochs = len(clone(estimator).fit(X, y).history_.epoch)
+
+    if epochs != 2:
+        raise AssertionError(f"Expected 2 epochs. Received: {epochs}")
+
+
+@pytest.mark.requires_trainable_backend
+def test_sklearn_fit_does_not_modify_fit_kwargs():
+    X, y = np.ones((4, 4)), np.ones((4,))
+    estimator = SKLearnRegressor(
+        model=dynamic_model,
+        model_kwargs={"loss": "mse"},
+        fit_kwargs={"epochs": 2, "verbose": 0},
+    )
+
+    epochs = len(estimator.fit(X, y, epochs=1).history_.epoch)
+    if epochs != 1:
+        raise AssertionError(f"Expected 1 epoch. Received: {epochs}")
+
+    epochs = len(estimator.fit(X, y).history_.epoch)
+    if epochs != 2:
+        raise AssertionError(f"Expected 2 epochs. Received: {epochs}")
