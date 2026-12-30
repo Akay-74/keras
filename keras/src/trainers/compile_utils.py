@@ -723,10 +723,13 @@ class CompileLoss(losses_module.Loss):
                 object = object[_path]
             return object
 
-        if not tree.is_nested(y_true) and not tree.is_nested(y_pred):
-            # Fast path: single output case / no loss-tracking metric.
-            if not self.built:
-                self.build(y_true, y_pred)
+        is_nested = tree.is_nested(y_true) or tree.is_nested(y_pred)
+        if not is_nested and not self.built:
+            self.build(y_true, y_pred)
+
+        if not is_nested and len(self._flat_losses) == 1:
+            # Fast path: single loss for a single output, which has no
+            # loss-tracking metric.
             # Although we are in the fast path, we still need to iterate
             # through the losses to prevent the torch compiler from failing.
             loss_values = []

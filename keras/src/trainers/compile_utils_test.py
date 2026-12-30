@@ -561,6 +561,25 @@ class TestCompileLoss(testing.TestCase):
         value = compile_loss(y_true, y_pred)
         self.assertAllClose(value, 0.706595, atol=1e-5)
 
+    def test_single_output_case_with_multiple_losses(self):
+        y_true = np.array([[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]])
+        y_pred = np.array([[0.4, 0.1], [0.2, 0.6], [0.6, 0.1]])
+        mse = np.mean(np.square(y_true - y_pred))
+        mae = np.mean(np.abs(y_true - y_pred))
+
+        compile_loss = CompileLoss(loss=["mse", "mae"])
+        value = compile_loss(y_true, y_pred)
+        self.assertAllClose(value, mse + mae)
+        self.assertAllClose(
+            [m.result() for m in compile_loss.metrics], [mse, mae]
+        )
+
+        compile_loss = CompileLoss(
+            loss=["mse", "mae"], loss_weights=[1.0, 10.0]
+        )
+        value = compile_loss(y_true, y_pred)
+        self.assertAllClose(value, mse + 10.0 * mae)
+
     @parameterized.parameters(True, False)
     def test_list_output_case(self, broadcast):
         if broadcast:
