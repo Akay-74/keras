@@ -243,9 +243,12 @@ def test_sklearn_classifier_warm_start_reuses_model_instance():
 
 
 @pytest.mark.requires_trainable_backend
-def test_sklearn_clone_keeps_fit_kwargs():
-    X, y = np.ones((4, 4)), np.ones((4,))
-    estimator = SKLearnRegressor(
+@pytest.mark.parametrize(
+    "wrapper", [SKLearnClassifier, SKLearnRegressor, SKLearnTransformer]
+)
+def test_sklearn_clone_keeps_fit_kwargs(wrapper):
+    X, y = np.ones((4, 4)), np.array([0, 1, 0, 1])
+    estimator = wrapper(
         model=dynamic_model,
         model_kwargs={"loss": "mse"},
         fit_kwargs={"epochs": 2, "verbose": 0},
@@ -258,9 +261,12 @@ def test_sklearn_clone_keeps_fit_kwargs():
 
 
 @pytest.mark.requires_trainable_backend
-def test_sklearn_fit_does_not_modify_fit_kwargs():
-    X, y = np.ones((4, 4)), np.ones((4,))
-    estimator = SKLearnRegressor(
+@pytest.mark.parametrize(
+    "wrapper", [SKLearnClassifier, SKLearnRegressor, SKLearnTransformer]
+)
+def test_sklearn_fit_does_not_modify_fit_kwargs(wrapper):
+    X, y = np.ones((4, 4)), np.array([0, 1, 0, 1])
+    estimator = wrapper(
         model=dynamic_model,
         model_kwargs={"loss": "mse"},
         fit_kwargs={"epochs": 2, "verbose": 0},
